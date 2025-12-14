@@ -1,0 +1,205 @@
+--== FADLI MOD – SUPER AUTO FARMING + LOOT LANGKA ==--
+repeat task.wait() until game:IsLoaded()
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local hrp = character:WaitForChild("HumanoidRootPart")
+local PlayerGui = player:WaitForChild("PlayerGui")
+
+-- =====================
+-- Config
+-- =====================
+-- Ganti sesuai nama loot di The Forge
+local lootNames = {"Ore","Chest","Loot"} 
+local rareLootNames = {"RareOre","EpicChest"} -- loot langka
+local sellNPC = Workspace:WaitForChild("SellerNPC")
+local autoFarming = false
+local luckyMode = false
+local CastDelay = 1.5
+
+-- =====================
+-- GUI
+-- =====================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "FadliSuperFarmGUI"
+ScreenGui.Parent = PlayerGui
+
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(0,260,0,240)
+Frame.Position = UDim2.new(0.5,-130,0.2,0)
+Frame.BackgroundColor3 = Color3.fromRGB(30,30,30)
+Frame.BackgroundTransparency = 0.3
+Frame.Parent = ScreenGui
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1,0,0,30)
+Title.BackgroundTransparency = 1
+Title.Text = "FADLI MOD – SUPER AUTO FARM"
+Title.TextColor3 = Color3.fromRGB(255,255,0)
+Title.Font = Enum.Font.SourceSansBold
+Title.TextScaled = true
+Title.Parent = Frame
+
+local StartButton = Instance.new("TextButton")
+StartButton.Size = UDim2.new(0.8,0,0,40)
+StartButton.Position = UDim2.new(0.1,0,0.25,0)
+StartButton.Text = "Start Auto Farming"
+StartButton.BackgroundColor3 = Color3.fromRGB(0,150,0)
+StartButton.TextColor3 = Color3.fromRGB(255,255,255)
+StartButton.Font = Enum.Font.SourceSansBold
+StartButton.TextScaled = true
+StartButton.Parent = Frame
+
+local StopButton = Instance.new("TextButton")
+StopButton.Size = UDim2.new(0.8,0,0,40)
+StopButton.Position = UDim2.new(0.1,0,0.45,0)
+StopButton.Text = "Stop Auto Farming"
+StopButton.BackgroundColor3 = Color3.fromRGB(150,0,0)
+StopButton.TextColor3 = Color3.fromRGB(255,255,255)
+StopButton.Font = Enum.Font.SourceSansBold
+StopButton.TextScaled = true
+StopButton.Parent = Frame
+
+local LuckyButton = Instance.new("TextButton")
+LuckyButton.Size = UDim2.new(0.8,0,0,30)
+LuckyButton.Position = UDim2.new(0.1,0,0.65,0)
+LuckyButton.Text = "Lucky Mode: OFF"
+LuckyButton.BackgroundColor3 = Color3.fromRGB(0,0,150)
+LuckyButton.TextColor3 = Color3.fromRGB(255,255,255)
+LuckyButton.Font = Enum.Font.SourceSansBold
+LuckyButton.TextScaled = true
+LuckyButton.Parent = Frame
+
+LuckyButton.MouseButton1Click:Connect(function()
+    luckyMode = not luckyMode
+    LuckyButton.Text = "Lucky Mode: "..(luckyMode and "ON" or "OFF")
+    CastDelay = luckyMode and 1.0 or 1.5
+end)
+
+-- =====================
+-- Anti-AFK
+-- =====================
+Players.LocalPlayer.Idled:Connect(function()
+    game:GetService("VirtualUser"):ClickButton2(Vector2.new())
+end)
+
+-- =====================
+-- FPS Gacor / Potato Mode
+-- =====================
+local function potatoOptimize(obj)
+    pcall(function()
+        if obj:IsA("MeshPart") or obj:IsA("BasePart") then
+            obj.Material = Enum.Material.Plastic
+            obj.Reflectance = 0
+            if obj:IsA("BasePart") then obj.CastShadow = false end
+            if obj:IsA("MeshPart") then obj.RenderFidelity = Enum.RenderFidelity.Performance end
+        end
+        if obj:IsA("ParticleEmitter") 
+        or obj:IsA("Trail") 
+        or obj:IsA("Smoke") 
+        or obj:IsA("Fire") 
+        or obj:IsA("Sparkles") 
+        or obj:IsA("Accessory") 
+        or obj:IsA("Decal") then
+            obj:Destroy()
+        end
+    end)
+end
+
+for _,v in pairs(Workspace:GetDescendants()) do potatoOptimize(v) end
+for _,v in pairs(character:GetDescendants()) do potatoOptimize(v) end
+
+-- =====================
+-- ESP / X-Ray
+-- =====================
+local function addESP(obj,color)
+    if obj:FindFirstChild("ESP") then return end
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "ESP"
+    highlight.Adornee = obj
+    highlight.FillColor = color or Color3.fromRGB(255,0,0)
+    highlight.OutlineColor = Color3.fromRGB(255,255,0)
+    highlight.Parent = obj
+end
+
+RunService.RenderStepped:Connect(function()
+    for _,obj in pairs(Workspace:GetDescendants()) do
+        if table.find(lootNames,obj.Name) then
+            addESP(obj)
+        elseif table.find(rareLootNames,obj.Name) then
+            addESP(obj,Color3.fromRGB(0,255,255)) -- warna biru untuk loot langka
+        end
+    end
+end)
+
+-- =====================
+-- Auto Move / Loot / Sell
+-- =====================
+local function moveTo(pos)
+    hrp.CFrame = CFrame.new(pos + Vector3.new(0,3,0))
+end
+
+local function getAllLoot()
+    local lootList = {}
+    for _,obj in pairs(Workspace:GetDescendants()) do
+        if table.find(lootNames,obj.Name) or table.find(rareLootNames,obj.Name) then
+            table.insert(lootList,obj)
+        end
+    end
+    return lootList
+end
+
+local function autoLootRandom()
+    local lootList = getAllLoot()
+    if #lootList == 0 then return end
+    -- Pilih loot random / prioritas langka
+    table.sort(lootList,function(a,b)
+        if table.find(rareLootNames,a.Name) then return true end
+        return false
+    end)
+    local target = lootList[1] or lootList[math.random(1,#lootList)]
+    if target and target:IsDescendantOf(Workspace) then
+        moveTo(target.Position)
+        task.wait(0.5)
+        if target:FindFirstChild("TouchInterest") then
+            firetouchinterest(hrp,target,0)
+            firetouchinterest(hrp,target,1)
+        end
+    end
+end
+
+local function autoSell()
+    if sellNPC then
+        moveTo(sellNPC.Position)
+        task.wait(0.5)
+        local sellRemote = ReplicatedStorage:FindFirstChild("SellRemote")
+        if sellRemote then
+            pcall(function() sellRemote:FireServer() end)
+        end
+    end
+end
+
+-- =====================
+-- Main Loop
+-- =====================
+local farmingLoop
+StartButton.MouseButton1Click:Connect(function()
+    if autoFarming then return end
+    autoFarming = true
+    farmingLoop = spawn(function()
+        while autoFarming do
+            autoLootRandom()
+            autoSell()
+            task.wait(CastDelay)
+        end
+    end)
+end)
+
+StopButton.MouseButton1Click:Connect(function()
+    autoFarming = false
+end)
+
